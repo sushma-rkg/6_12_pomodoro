@@ -98,7 +98,7 @@
   <div class="art"></div>
   <div class="shade"></div>
   <div class="ui" id="ui">
-    <p class="time" id="time">25:00</p>
+    <p class="time" id="time">00:10</p>
     <div class="btns">
       <button type="button" class="main" id="main-btn">Start</button>
       <button type="button" id="reset-btn">Reset</button>
@@ -107,9 +107,9 @@
   </div>
 </main>
 <script>
-  // The timer always starts at 25 minutes.
+  // TEMPORARY for testing: the timer starts at 10 seconds. Change back to 25 * 60 * 1000 for 25 minutes.
   // For quick testing only: add ?seconds=10 to the page address to use 10 seconds instead.
-  var TOTAL_MS = 25 * 60 * 1000;
+  var TOTAL_MS = 10 * 1000;
   var testSeconds = parseInt(new URLSearchParams(location.search).get("seconds"), 10);
   if (testSeconds > 0) TOTAL_MS = testSeconds * 1000;
 
