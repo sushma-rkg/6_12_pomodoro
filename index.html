@@ -23,13 +23,27 @@
   .art {
     position: absolute;
     inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .art img {
+  /* The frame is exactly the painting's fitted shape (size set by the script).
+     It clips the blur, so the edges stay crisp instead of fading into the black. */
+  .frame {
+    position: relative;
+    flex: none;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+  .frame img {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: contain;
     pointer-events: none;
+    /* Strongly blurred until the script sets the exact amount. The painting never starts sharp. */
+    filter: blur(40px);
+    transform: scale(1.5);
   }
   .ui {
     position: absolute;
@@ -98,7 +112,7 @@
 </head>
 <body>
 <main class="screen" id="screen">
-  <div class="art"><img id="art" alt="" draggable="false"></div>
+  <div class="art"><div class="frame" id="frame"><img id="art" alt="" draggable="false"></div></div>
   <div class="ui" id="ui">
     <p class="time" id="time">00:10</p>
     <div class="btns">
@@ -120,6 +134,7 @@
   var uiEl = document.getElementById("ui");
   var infoEl = null;           // the painting details; only exists on the page once finished
   var artEl = document.getElementById("art");
+  var frameEl = document.getElementById("frame");
   var painting = null;         // details of the painting on screen. Kept here, never on the page before 00:00.
 
   var state = "idle";          // idle, running, paused or done
@@ -256,6 +271,56 @@
     });
   }
 
+  // ---- Blur: strong at the start, clearer a little at a time, fully sharp at 00:00 ----
+  var BLUR_FRACTION = 0.06;    // strongest blur, as a share of the painting's shorter side
+  var blurLevel = 1;           // 1 = strongly blurred, 0 = fully sharp
+  var blurFrame = null;        // id of the running animation loop
+  var paintingSize = null;     // the picture's own width and height
+
+  // Sizes the frame to the painting's fitted shape (whole painting, not stretched, not cut off).
+  function fitFrame() {
+    if (!paintingSize) return;
+    var box = frameEl.parentElement.getBoundingClientRect();
+    var k = Math.min(box.width / paintingSize.w, box.height / paintingSize.h);
+    frameEl.style.width = paintingSize.w * k + "px";
+    frameEl.style.height = paintingSize.h * k + "px";
+    applyBlur();
+  }
+
+  function applyBlur() {
+    if (blurLevel <= 0) {
+      artEl.style.filter = "none";
+      artEl.style.transform = "none";
+      return;
+    }
+    var side = Math.max(1, Math.min(frameEl.offsetWidth, frameEl.offsetHeight));
+    var px = blurLevel * BLUR_FRACTION * side;
+    artEl.style.filter = "blur(" + px + "px)";
+    // Enlarged a little while blurred, so the blur's soft edge falls outside the clipped frame.
+    artEl.style.transform = "scale(" + (1 + (6 * px) / side) + ")";
+  }
+
+  function setBlur(level) {
+    blurLevel = Math.max(0, Math.min(1, level));
+    applyBlur();
+  }
+
+  // While running: the blur follows the time left, on every screen refresh, so it clears smoothly.
+  function blurLoop() {
+    blurFrame = requestAnimationFrame(function () {
+      blurFrame = null;
+      if (state !== "running") return;
+      setBlur((endAt - performance.now()) / TOTAL_MS);
+      blurLoop();
+    });
+  }
+
+  function stopBlurLoop() {
+    if (blurFrame !== null) { cancelAnimationFrame(blurFrame); blurFrame = null; }
+  }
+
+  window.addEventListener("resize", fitFrame);
+
   // Loads a new painting. The picture and its details are swapped in together, once the picture is ready.
   var loadCount = 0;
   function loadPainting() {
@@ -264,6 +329,10 @@
       var img = new Image();
       img.onload = function () {
         if (mine !== loadCount) return;
+        // Size the frame and swap the picture in together. The blur is already at its current
+        // level, so a new painting never shows up sharp.
+        paintingSize = { w: img.naturalWidth, h: img.naturalHeight };
+        fitFrame();
         artEl.src = p.image;
         painting = p;
         renderInfo();
@@ -280,6 +349,8 @@
     mainBtn.hidden = false;
     resetBtn.hidden = false;
     mainBtn.textContent = "Start";
+    stopBlurLoop();
+    setBlur(1);   // back to strongly blurred
     show(TOTAL_MS);
   }
 
@@ -301,10 +372,13 @@
       state = "done";
       remainingMs = 0;
       show(0);
+      stopBlurLoop();
+      setBlur(0);   // fully sharp at 00:00
       showFinished();
       return;
     }
     show(left);
+    setBlur(left / TOTAL_MS);
   }
 
   mainBtn.addEventListener("click", function () {
@@ -315,11 +389,15 @@
       bookBell();
       update();
       ticker = setInterval(update, 250);
+      stopBlurLoop();
+      blurLoop();
     } else if (state === "running") {
       remainingMs = Math.max(0, endAt - performance.now());
       clearInterval(ticker);
       ticker = null;
       state = "paused";
+      stopBlurLoop();
+      setBlur(remainingMs / TOTAL_MS);   // the blur stays at its current level
       cancelBell();
       mainBtn.textContent = "Resume";
       show(remainingMs);
