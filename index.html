@@ -124,6 +124,62 @@
   var ticker = null;
   show(TOTAL_MS);
 
+  // ---- Temple bell (made by the browser with Web Audio, no sound files) ----
+  var audioCtx = null;
+  var stopBell = null;   // call this to cancel or silence the bell
+
+  // One bell strike: several pure tones that fade out at different speeds.
+  // Each one is [frequency in Hz, loudness, seconds to fade out].
+  var BELL_TONES = [
+    [196, 0.45, 2.9], [392, 0.3, 2.8], [470, 0.18, 2.4],
+    [588, 0.14, 2.0], [823, 0.08, 1.4], [1058, 0.05, 1.0]
+  ];
+
+  function ringAt(ctx, when) {
+    var master = ctx.createGain();
+    master.gain.value = 0.6;
+    master.connect(ctx.destination);
+    var oscs = [];
+    BELL_TONES.forEach(function (t) {
+      var osc = ctx.createOscillator();
+      var env = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = t[0];
+      env.gain.setValueAtTime(0.0001, when);
+      env.gain.linearRampToValueAtTime(t[1], when + 0.008);
+      env.gain.exponentialRampToValueAtTime(t[1] * 0.03, when + t[2]);
+      env.gain.linearRampToValueAtTime(0, when + t[2] + 0.04);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(when);
+      osc.stop(when + t[2] + 0.05);
+      oscs.push(osc);
+    });
+    return function () {
+      oscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+      master.disconnect();
+    };
+  }
+
+  // The bell is booked on the browser's own sound clock for the exact moment the
+  // timer will reach 00:00. That way it still rings on time if this tab is in the background.
+  function bookBell() {
+    cancelBell();
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var wait = Math.max(0, (endAt - performance.now()) / 1000);
+      stopBell = ringAt(audioCtx, audioCtx.currentTime + wait);
+    } catch (e) {
+      stopBell = null;   // no sound available; the timer still works
+    }
+  }
+
+  // Cancels a booked bell, or stops one that is still ringing.
+  function cancelBell() {
+    if (stopBell) { stopBell(); stopBell = null; }
+  }
+
   // Finished: sharp shape, Restart session button, placeholder painting details.
   function showFinished() {
     screenEl.classList.add("finished");
@@ -180,6 +236,7 @@
       endAt = performance.now() + remainingMs;
       state = "running";
       mainBtn.textContent = "Pause";
+      bookBell();
       update();
       ticker = setInterval(update, 250);
     } else if (state === "running") {
@@ -187,6 +244,7 @@
       clearInterval(ticker);
       ticker = null;
       state = "paused";
+      cancelBell();
       mainBtn.textContent = "Resume";
       show(remainingMs);
     }
@@ -197,6 +255,7 @@
     ticker = null;
     state = "idle";
     remainingMs = TOTAL_MS;
+    cancelBell();
     showBeforeStart();
   });
 
@@ -205,6 +264,7 @@
     ticker = null;
     state = "idle";
     remainingMs = TOTAL_MS;
+    cancelBell();   // stops the bell if it is still ringing
     showBeforeStart();
   });
 
