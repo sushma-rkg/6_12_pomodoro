@@ -78,32 +78,81 @@
     color: #000;
     border-color: #fff;
   }
+  /* Finished: the shape turns sharp. */
+  .finished .art { filter: none; }
+  .info {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 112px;
+    padding: 0 16px;
+    text-align: center;
+  }
+  .info h2 { margin: 0 0 6px; font-weight: 500; font-size: 1.4rem; }
+  .info p { margin: 0 0 4px; opacity: 0.9; }
+  .info a { color: #fff; text-underline-offset: 4px; }
 </style>
 </head>
 <body>
-<main class="screen">
+<main class="screen" id="screen">
   <div class="art"></div>
   <div class="shade"></div>
-  <div class="ui">
+  <div class="ui" id="ui">
     <p class="time" id="time">25:00</p>
     <div class="btns">
       <button type="button" class="main" id="main-btn">Start</button>
       <button type="button" id="reset-btn">Reset</button>
+      <button type="button" class="main" id="restart-btn" hidden>Restart session</button>
     </div>
   </div>
 </main>
 <script>
   // The timer always starts at 25 minutes.
+  // For quick testing only: add ?seconds=10 to the page address to use 10 seconds instead.
   var TOTAL_MS = 25 * 60 * 1000;
+  var testSeconds = parseInt(new URLSearchParams(location.search).get("seconds"), 10);
+  if (testSeconds > 0) TOTAL_MS = testSeconds * 1000;
 
   var timeEl = document.getElementById("time");
   var mainBtn = document.getElementById("main-btn");
   var resetBtn = document.getElementById("reset-btn");
+  var restartBtn = document.getElementById("restart-btn");
+  var screenEl = document.getElementById("screen");
+  var uiEl = document.getElementById("ui");
+  var infoEl = null;           // the painting details; only exists on the page once finished
 
   var state = "idle";          // idle, running, paused or done
   var remainingMs = TOTAL_MS;  // time left when not running
   var endAt = 0;               // exact moment the timer will reach zero (while running)
   var ticker = null;
+  show(TOTAL_MS);
+
+  // Finished: sharp shape, Restart session button, placeholder painting details.
+  function showFinished() {
+    screenEl.classList.add("finished");
+    mainBtn.hidden = true;
+    resetBtn.hidden = true;
+    restartBtn.hidden = false;
+    infoEl = document.createElement("div");
+    infoEl.className = "info";
+    infoEl.innerHTML =
+      "<h2>Painting name</h2>" +
+      "<p>Artist name</p>" +
+      "<p>Year</p>" +
+      '<p><a href="https://www.metmuseum.org/" target="_blank" rel="noopener noreferrer">Read about this painting</a></p>';
+    uiEl.appendChild(infoEl);
+  }
+
+  // Back to the look before starting: blurred shape, details removed.
+  function showBeforeStart() {
+    screenEl.classList.remove("finished");
+    if (infoEl) { infoEl.remove(); infoEl = null; }
+    restartBtn.hidden = true;
+    mainBtn.hidden = false;
+    resetBtn.hidden = false;
+    mainBtn.textContent = "Start";
+    show(TOTAL_MS);
+  }
 
   function show(ms) {
     var secs = Math.ceil(ms / 1000);
@@ -123,6 +172,7 @@
       state = "done";
       remainingMs = 0;
       show(0);
+      showFinished();
       return;
     }
     show(left);
@@ -143,7 +193,6 @@
       mainBtn.textContent = "Resume";
       show(remainingMs);
     }
-    // At 00:00 nothing happens.
   });
 
   resetBtn.addEventListener("click", function () {
@@ -151,8 +200,15 @@
     ticker = null;
     state = "idle";
     remainingMs = TOTAL_MS;
-    mainBtn.textContent = "Start";
-    show(TOTAL_MS);
+    showBeforeStart();
+  });
+
+  restartBtn.addEventListener("click", function () {
+    clearInterval(ticker);
+    ticker = null;
+    state = "idle";
+    remainingMs = TOTAL_MS;
+    showBeforeStart();
   });
 
   // Refresh straight away when you come back to this tab.
