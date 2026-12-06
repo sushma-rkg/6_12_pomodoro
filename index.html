@@ -1,28 +1,96 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pomodoro Art</title>
-  <style>
-    html, body {
-      height: 100%;
-      margin: 0;
-    }
-    body {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: Georgia, serif;
-    }
-    h1 {
-      font-size: clamp(2rem, 8vw, 4rem);
-      text-align: center;
-      margin: 0;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro Art</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+  }
+  .screen {
+    position: relative;
+    height: 100vh;
+    min-height: 560px;
+    overflow: hidden;
+    background: #000;
+  }
+  /* Coloured shape standing in for the painting. It fills the whole screen. */
+  .art {
+    position: absolute;
+    inset: -80px;
+    filter: blur(36px);
+    background:
+      radial-gradient(circle at 25% 30%, #e0a458 0 14%, transparent 15%),
+      radial-gradient(circle at 70% 65%, #3f6f8f 0 24%, transparent 25%),
+      radial-gradient(circle at 80% 20%, #b5523b 0 12%, transparent 13%),
+      linear-gradient(135deg, #5d7a52, #2f4a5c 60%, #7a5a3c);
+  }
+  .shade {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+  }
+  .ui {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 64px;
+  }
+  .time {
+    margin: 0;
+    font-weight: 200;
+    line-height: 1;
+    font-size: clamp(3rem, 10vw, 6rem);
+    font-variant-numeric: tabular-nums;
+  }
+  .btns {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 22px 16px;
+    background: rgba(0, 0, 0, 0.6);
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  button {
+    font: inherit;
+    font-size: 1rem;
+    color: #fff;
+    cursor: default;
+    padding: 14px 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    background: rgba(0, 0, 0, 0.45);
+  }
+  button.main {
+    background: #fff;
+    color: #000;
+    border-color: #fff;
+  }
+</style>
 </head>
 <body>
-  <h1>Pomodoro Art</h1>
+<main class="screen">
+  <div class="art"></div>
+  <div class="shade"></div>
+  <div class="ui">
+    <p class="time">25:00</p>
+    <div class="btns">
+      <button type="button" class="main">Start</button>
+      <button type="button">Reset</button>
+    </div>
+  </div>
+</main>
 </body>
 </html>
