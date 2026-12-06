@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bell sound samples</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: #000;
+    color: #fff;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+  }
+  main {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 48px 20px;
+    text-align: center;
+  }
+  h1 { font-weight: 300; font-size: 1.8rem; margin: 0 0 8px; }
+  p { margin: 0 0 28px; opacity: 0.8; }
+  .list { display: flex; flex-direction: column; gap: 14px; }
+  button {
+    font: inherit;
+    font-size: 1.1rem;
+    color: #fff;
+    padding: 16px 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    background: rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+  }
+  button:hover, button:focus-visible { background: rgba(255, 255, 255, 0.2); }
+  small { display: block; opacity: 0.7; font-size: 0.85rem; margin-top: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bell sound samples</h1>
+  <p>Press a button to hear that bell. Each one lasts about 2 to 3 seconds.</p>
+  <div class="list">
+    <button type="button" data-sound="softChime">Soft chime<small>gentle, high, fades slowly</small></button>
+    <button type="button" data-sound="templeBell">Temple bell<small>deep, warm, long ring</small></button>
+    <button type="button" data-sound="deskBell">Desk bell<small>bright "ting-ting-ting"</small></button>
+  </div>
+</main>
+<script>
+  // All sounds are made by the browser (Web Audio). No sound files are used.
+
+  // One bell strike: several pure tones ("partials") that fade out at different speeds.
+  // partials: [frequency in Hz, loudness, seconds to fade out]
+  function strike(ctx, out, when, partials, volume) {
+    var oscs = [];
+    partials.forEach(function (p) {
+      var osc = ctx.createOscillator();
+      var env = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = p[0];
+      env.gain.setValueAtTime(0.0001, when);
+      env.gain.linearRampToValueAtTime(p[1] * volume, when + 0.008);
+      // Fade to a quiet level over the ring time, then to silence.
+      env.gain.exponentialRampToValueAtTime(p[1] * volume * 0.03, when + p[2]);
+      env.gain.linearRampToValueAtTime(0, when + p[2] + 0.04);
+      osc.connect(env);
+      env.connect(out);
+      osc.start(when);
+      osc.stop(when + p[2] + 0.05);
+      oscs.push(osc);
+    });
+    return oscs;
+  }
+
+  var SOUNDS = {
+    // Gentle high note, fades slowly.
+    softChime: function (ctx, out, t) {
+      return strike(ctx, out, t, [
+        [880, 0.5, 2.6], [1320, 0.18, 2.0], [1760, 0.08, 1.4]
+      ], 1);
+    },
+    // Deep, warm bell with a long ring.
+    templeBell: function (ctx, out, t) {
+      return strike(ctx, out, t, [
+        [196, 0.45, 2.9], [392, 0.3, 2.8], [470, 0.18, 2.4],
+        [588, 0.14, 2.0], [823, 0.08, 1.4], [1058, 0.05, 1.0]
+      ], 1);
+    },
+    // Bright quick "ting-ting-ting".
+    deskBell: function (ctx, out, t) {
+      var all = [];
+      [0, 0.22, 0.44].forEach(function (offset, i) {
+        var v = i === 2 ? 1 : 0.8;
+        all = all.concat(strike(ctx, out, t + offset, [
+          [1568, 0.4, i === 2 ? 2.2 : 0.7], [4326, 0.16, 0.5], [8467, 0.06, 0.3]
+        ], v));
+      });
+      return all;
+    }
+  };
+
+  // Plays one sound. Returns a function that stops it early.
+  function playSound(ctx, name, when) {
+    var master = ctx.createGain();
+    master.gain.value = 0.6;
+    master.connect(ctx.destination);
+    var oscs = SOUNDS[name](ctx, master, when);
+    return function stop() {
+      oscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+      master.disconnect();
+    };
+  }
+
+  var ctx = null;
+  var stopCurrent = null;
+  document.querySelectorAll("button[data-sound]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === "suspended") ctx.resume();
+      if (stopCurrent) stopCurrent();
+      stopCurrent = playSound(ctx, btn.getAttribute("data-sound"), ctx.currentTime + 0.02);
+    });
+  });
+</script>
+</body>
+</html>

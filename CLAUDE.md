@@ -41,3 +41,10 @@
 - Always work on your working branch. Never push to or switch to main.
 - Do not merge branches. I merge pull requests myself on GitHub.
 - Before every commit and push, say which branch you are on. If it is main, stop and ask me.
+
+## Design
+- I chose the design called "Night Bar". Its mockup file is `mockups/3-night-bar.html`.
+- Black background. The painting fills the whole screen and is never resized. Clean sans-serif lettering. Soft rounded pill buttons.
+- Slim timer at the top. A see-through bar at the bottom holds the buttons.
+- When finished, the painting name, artist, year and link sit just above the bottom bar.
+- Follow the mockup for how the page looks. The other two mockups are not used.

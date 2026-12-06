@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup 2: Gallery Label</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: #fff;
+    font-family: "Helvetica Neue", Arial, sans-serif; }
+  .screen { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #000; }
+  /* Coloured shape standing in for the painting. It fills the whole screen. */
+  .art { position: absolute; inset: -80px; background:
+      radial-gradient(circle at 25% 30%, #e0a458 0 14%, transparent 15%),
+      radial-gradient(circle at 70% 65%, #3f6f8f 0 24%, transparent 25%),
+      radial-gradient(circle at 80% 20%, #b5523b 0 12%, transparent 13%),
+      linear-gradient(135deg, #5d7a52, #2f4a5c 60%, #7a5a3c); }
+  .blurred .art { filter: blur(36px); }
+  .sharp .art { filter: none; }
+  .shade { position: absolute; inset: 0; background: rgba(0,0,0,0.35); }
+  .tag { position: absolute; top: 12px; left: 12px; z-index: 5; font-size: 12px;
+    letter-spacing: .08em; text-transform: uppercase; padding: 6px 12px;
+    border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; }
+  .time { font-weight: 200; margin: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 1rem; color: #fff; cursor: default;
+    padding: 14px 30px; border-radius: 999px; border: 1px solid rgba(255,255,255,.7);
+    background: rgba(0,0,0,.45); }
+  button.main { background: #fff; color: #000; border-color: #fff; }
+  .info h2 { margin: 0 0 6px; font-weight: 500; font-size: 1.4rem; }
+  .info p { margin: 0 0 4px; opacity: .9; }
+  .info a { color: #fff; text-underline-offset: 4px; }
+  /* Gallery Label: bottom-left timer, museum-style label */
+  .ui { position: absolute; inset: 0; padding: clamp(20px, 4vw, 56px);
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 22px; }
+  .time { font-size: clamp(3.5rem, 12vw, 7rem); }
+  .info { align-self: flex-start; max-width: 340px; padding: 18px 22px;
+    background: rgba(0,0,0,.7); border-left: 3px solid #fff; border-radius: 4px; }
+  @media (min-width: 800px) {
+    .finished .ui { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+    .finished .info { margin-left: auto; }
+    .finished .time, .finished .btns { }
+  }
+</style>
+</head>
+<body>
+<section class="screen blurred before">
+  <div class="art"></div><div class="shade"></div>
+  <span class="tag">Before starting</span>
+  <div class="ui">
+    <p class="time">25:00</p>
+    <div class="btns"><button type="button" class="main">Start</button><button type="button">Reset</button></div>
+    
+  </div>
+</section>
+<section class="screen blurred running">
+  <div class="art"></div><div class="shade"></div>
+  <span class="tag">Running</span>
+  <div class="ui">
+    <p class="time">17:42</p>
+    <div class="btns"><button type="button" class="main">Pause</button><button type="button">Reset</button></div>
+    
+  </div>
+</section>
+<section class="screen sharp finished">
+  <div class="art"></div><div class="shade"></div>
+  <span class="tag">Finished</span>
+  <div class="ui">
+    <p class="time">00:00</p>
+    <div class="btns"><button type="button" class="main">Restart session</button></div>
+    <div class="info"><h2>Painting name goes here</h2><p>Artist name goes here</p><p>Year goes here</p><p><a href="#">Read about this painting</a></p></div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro Art</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+  }
+  .screen {
+    position: relative;
+    height: 100vh;
+    min-height: 560px;
+    overflow: hidden;
+    background: #000;
+  }
+  /* The painting fills the whole screen space. It is fitted inside, never stretched or cut off. */
+  .art {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  /* The frame is exactly the painting's fitted shape (size set by the script).
+     It clips the blur, so the edges stay crisp instead of fading into the black. */
+  .frame {
+    position: relative;
+    flex: none;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+  .frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    /* Strongly blurred until the script sets the exact amount. The painting never starts sharp. */
+    filter: blur(40px);
+    transform: scale(1.5);
+  }
+  .ui {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 64px;
+  }
+  .time {
+    margin: 0;
+    font-weight: 200;
+    line-height: 1;
+    font-size: clamp(3rem, 10vw, 6rem);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85);
+  }
+  .btns {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 22px 16px;
+    background: rgba(0, 0, 0, 0.6);
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  button {
+    font: inherit;
+    font-size: 1rem;
+    color: #fff;
+    cursor: default;
+    padding: 14px 30px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    background: rgba(0, 0, 0, 0.45);
+  }
+  button.main {
+    background: #fff;
+    color: #000;
+    border-color: #fff;
+  }
+  .info {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 112px;
+    padding: 0 16px;
+    text-align: center;
+  }
+  .info .box {
+    display: inline-block;
+    max-width: min(92vw, 640px);
+    padding: 14px 20px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.7);
+    overflow-wrap: anywhere;   /* long names wrap instead of running off a phone screen */
+  }
+  .info h2 { margin: 0 0 6px; font-weight: 500; font-size: 1.4rem; }
+  .info p { margin: 0 0 4px; opacity: 0.9; }
+  .info a { color: #fff; text-underline-offset: 4px; }
+</style>
+</head>
+<body>
+<main class="screen" id="screen">
+  <div class="art"><div class="frame" id="frame"><img id="art" alt="" draggable="false"></div></div>
+  <div class="ui" id="ui">
+    <p class="time" id="time">00:10</p>
+    <div class="btns">
+      <button type="button" class="main" id="main-btn">Start</button>
+      <button type="button" id="reset-btn">Reset</button>
+      <button type="button" class="main" id="restart-btn" hidden>Restart session</button>
+    </div>
+  </div>
+</main>
+<script>
+  // TEMPORARY for testing: the timer starts at 10 seconds. Change back to 25 * 60 * 1000 for 25 minutes.
+  var TOTAL_MS = 10 * 1000;
+
+  var timeEl = document.getElementById("time");
+  var mainBtn = document.getElementById("main-btn");
+  var resetBtn = document.getElementById("reset-btn");
+  var restartBtn = document.getElementById("restart-btn");
+  var screenEl = document.getElementById("screen");
+  var uiEl = document.getElementById("ui");
+  var infoEl = null;           // the painting details; only exists on the page once finished
+  var artEl = document.getElementById("art");
+  var frameEl = document.getElementById("frame");
+  var painting = null;         // details of the painting on screen. Kept here, never on the page before 00:00.
+
+  var state = "idle";          // idle, running, paused or done
+  var remainingMs = TOTAL_MS;  // time left when not running
+  var endAt = 0;               // exact moment the timer will reach zero (while running)
+  var ticker = null;
+  show(TOTAL_MS);
+
+  // ---- Temple bell (made by the browser with Web Audio, no sound files) ----
+  var audioCtx = null;
+  var stopBell = null;   // call this to cancel or silence the bell
+
+  // One bell strike: several pure tones that fade out at different speeds.
+  // Each one is [frequency in Hz, loudness, seconds to fade out].
+  var BELL_TONES = [
+    [196, 0.45, 2.9], [392, 0.3, 2.8], [470, 0.18, 2.4],
+    [588, 0.14, 2.0], [823, 0.08, 1.4], [1058, 0.05, 1.0]
+  ];
+
+  function ringAt(ctx, when) {
+    var master = ctx.createGain();
+    master.gain.value = 0.6;
+    master.connect(ctx.destination);
+    var oscs = [];
+    BELL_TONES.forEach(function (t) {
+      var osc = ctx.createOscillator();
+      var env = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = t[0];
+      env.gain.setValueAtTime(0.0001, when);
+      env.gain.linearRampToValueAtTime(t[1], when + 0.008);
+      env.gain.exponentialRampToValueAtTime(t[1] * 0.03, when + t[2]);
+      env.gain.linearRampToValueAtTime(0, when + t[2] + 0.04);
+      osc.connect(env);
+      env.connect(master);
+      osc.start(when);
+      osc.stop(when + t[2] + 0.05);
+      oscs.push(osc);
+    });
+    return function () {
+      oscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+      master.disconnect();
+    };
+  }
+
+  // The bell is booked on the browser's own sound clock for the exact moment the
+  // timer will reach 00:00. That way it still rings on time if this tab is in the background.
+  function bookBell() {
+    cancelBell();
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var wait = Math.max(0, (endAt - performance.now()) / 1000);
+      stopBell = ringAt(audioCtx, audioCtx.currentTime + wait);
+    } catch (e) {
+      stopBell = null;   // no sound available; the timer still works
+    }
+  }
+
+  // Cancels a booked bell, or stops one that is still ringing.
+  function cancelBell() {
+    if (stopBell) { stopBell(); stopBell = null; }
+  }
+
+  // Finished: Restart session button and the real painting details.
+  function showFinished() {
+    screenEl.classList.add("finished");
+    mainBtn.hidden = true;
+    resetBtn.hidden = true;
+    restartBtn.hidden = false;
+    renderInfo();
+  }
+
+  // Puts the painting's name, artist, year and link on the page. Only called at 00:00.
+  function renderInfo() {
+    if (infoEl || !painting || !screenEl.classList.contains("finished")) return;
+    infoEl = document.createElement("div");
+    infoEl.className = "info";
+    var box = document.createElement("div");
+    box.className = "box";
+    var name = document.createElement("h2");
+    name.textContent = painting.title;
+    var artist = document.createElement("p");
+    artist.textContent = painting.artist;
+    var year = document.createElement("p");
+    year.textContent = painting.year;
+    var linkP = document.createElement("p");
+    var link = document.createElement("a");
+    link.href = painting.link;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Read about this painting";
+    linkP.appendChild(link);
+    box.appendChild(name);
+    box.appendChild(artist);
+    box.appendChild(year);
+    box.appendChild(linkP);
+    infoEl.appendChild(box);
+    uiEl.appendChild(infoEl);
+  }
+
+  // ---- Getting a random painting from the Met's free API ----
+  var MET = "https://collectionapi.metmuseum.org/public/collection/";
+  var SEARCH = MET + "v1.1/search?q=*&hasImages=true&medium=Paintings";
+
+  function getJSON(url) {
+    return fetch(url).then(function (res) { return res.json(); });
+  }
+
+  // Keeps picking random paintings until one is public domain and has an image.
+  function pickPainting() {
+    return getJSON(SEARCH + "&limit=1").then(function (first) {
+      var total = first.total;
+      function tryOne() {
+        var offset = Math.floor(Math.random() * total);
+        return getJSON(SEARCH + "&limit=1&offset=" + offset).then(function (found) {
+          if (!found.objectIDs || !found.objectIDs.length) return tryOne();
+          return getJSON(MET + "v1/objects/" + found.objectIDs[0]).then(function (o) {
+            var ok = o.isPublicDomain && o.primaryImage && o.objectURL &&
+                     String(o.classification || "").indexOf("Painting") !== -1;
+            if (!ok) return tryOne();
+            // Image and details come from this one record, so they always match.
+            return {
+              image: o.primaryImage,
+              title: o.title,
+              artist: o.artistDisplayName || "Unknown",
+              year: o.objectDate || "Unknown",
+              link: o.objectURL
+            };
+          });
+        });
+      }
+      return tryOne();
+    });
+  }
+
+  // ---- Blur: strong at the start, clearer a little at a time, fully sharp at 00:00 ----
+  var BLUR_FRACTION = 0.06;    // strongest blur, as a share of the painting's shorter side
+  var blurLevel = 1;           // 1 = strongly blurred, 0 = fully sharp
+  var blurFrame = null;        // id of the running animation loop
+  var paintingSize = null;     // the picture's own width and height
+
+  // Sizes the frame to the painting's fitted shape (whole painting, not stretched, not cut off).
+  function fitFrame() {
+    if (!paintingSize) return;
+    var box = frameEl.parentElement.getBoundingClientRect();
+    var k = Math.min(box.width / paintingSize.w, box.height / paintingSize.h);
+    frameEl.style.width = paintingSize.w * k + "px";
+    frameEl.style.height = paintingSize.h * k + "px";
+    applyBlur();
+  }
+
+  function applyBlur() {
+    if (blurLevel <= 0) {
+      artEl.style.filter = "none";
+      artEl.style.transform = "none";
+      return;
+    }
+    var side = Math.max(1, Math.min(frameEl.offsetWidth, frameEl.offsetHeight));
+    var px = blurLevel * BLUR_FRACTION * side;
+    artEl.style.filter = "blur(" + px + "px)";
+    // Enlarged a little while blurred, so the blur's soft edge falls outside the clipped frame.
+    artEl.style.transform = "scale(" + (1 + (6 * px) / side) + ")";
+  }
+
+  function setBlur(level) {
+    blurLevel = Math.max(0, Math.min(1, level));
+    applyBlur();
+  }
+
+  // While running: the blur follows the time left, on every screen refresh, so it clears smoothly.
+  function blurLoop() {
+    blurFrame = requestAnimationFrame(function () {
+      blurFrame = null;
+      if (state !== "running") return;
+      setBlur((endAt - performance.now()) / TOTAL_MS);
+      blurLoop();
+    });
+  }
+
+  function stopBlurLoop() {
+    if (blurFrame !== null) { cancelAnimationFrame(blurFrame); blurFrame = null; }
+  }
+
+  window.addEventListener("resize", fitFrame);
+
+  // Loads a new painting. The picture and its details are swapped in together, once the picture is ready.
+  var loadCount = 0;
+  function loadPainting() {
+    var mine = ++loadCount;
+    pickPainting().then(function (p) {
+      var img = new Image();
+      img.onload = function () {
+        if (mine !== loadCount) return;
+        // Size the frame and swap the picture in together. The blur is already at its current
+        // level, so a new painting never shows up sharp.
+        paintingSize = { w: img.naturalWidth, h: img.naturalHeight };
+        fitFrame();
+        artEl.src = p.image;
+        painting = p;
+        renderInfo();
+      };
+      img.src = p.image;
+    });
+  }
+
+  // Back to the look before starting: details removed.
+  function showBeforeStart() {
+    screenEl.classList.remove("finished");
+    if (infoEl) { infoEl.remove(); infoEl = null; }
+    restartBtn.hidden = true;
+    mainBtn.hidden = false;
+    resetBtn.hidden = false;
+    mainBtn.textContent = "Start";
+    stopBlurLoop();
+    setBlur(1);   // back to strongly blurred
+    show(TOTAL_MS);
+  }
+
+  function show(ms) {
+    var secs = Math.ceil(ms / 1000);
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    timeEl.textContent = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  // Work out the time left from the clock, not by counting ticks.
+  // This stays correct even if the browser slows the page down in a background tab.
+  function update() {
+    if (state !== "running") return;
+    var left = endAt - performance.now();
+    if (left <= 0) {
+      clearInterval(ticker);
+      ticker = null;
+      state = "done";
+      remainingMs = 0;
+      show(0);
+      stopBlurLoop();
+      setBlur(0);   // fully sharp at 00:00
+      showFinished();
+      return;
+    }
+    show(left);
+    setBlur(left / TOTAL_MS);
+  }
+
+  mainBtn.addEventListener("click", function () {
+    if (state === "idle" || state === "paused") {
+      endAt = performance.now() + remainingMs;
+      state = "running";
+      mainBtn.textContent = "Pause";
+      bookBell();
+      update();
+      ticker = setInterval(update, 250);
+      stopBlurLoop();
+      blurLoop();
+    } else if (state === "running") {
+      remainingMs = Math.max(0, endAt - performance.now());
+      clearInterval(ticker);
+      ticker = null;
+      state = "paused";
+      stopBlurLoop();
+      setBlur(remainingMs / TOTAL_MS);   // the blur stays at its current level
+      cancelBell();
+      mainBtn.textContent = "Resume";
+      show(remainingMs);
+    }
+  });
+
+  resetBtn.addEventListener("click", function () {
+    clearInterval(ticker);
+    ticker = null;
+    state = "idle";
+    remainingMs = TOTAL_MS;
+    cancelBell();
+    showBeforeStart();
+  });
+
+  restartBtn.addEventListener("click", function () {
+    clearInterval(ticker);
+    ticker = null;
+    state = "idle";
+    remainingMs = TOTAL_MS;
+    cancelBell();   // stops the bell if it is still ringing
+    showBeforeStart();
+    loadPainting();   // a new painting with its own details
+  });
+
+  // Refresh straight away when you come back to this tab.
+  document.addEventListener("visibilitychange", update);
+
+  loadPainting();
+</script>
+</body>
+</html>
