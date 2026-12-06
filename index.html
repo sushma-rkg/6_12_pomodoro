@@ -19,21 +19,17 @@
     overflow: hidden;
     background: #000;
   }
-  /* Coloured shape standing in for the painting. It fills the whole screen. */
+  /* The painting fills the whole screen space. It is fitted inside, never stretched or cut off. */
   .art {
     position: absolute;
-    inset: -80px;
-    filter: blur(36px);
-    background:
-      radial-gradient(circle at 25% 30%, #e0a458 0 14%, transparent 15%),
-      radial-gradient(circle at 70% 65%, #3f6f8f 0 24%, transparent 25%),
-      radial-gradient(circle at 80% 20%, #b5523b 0 12%, transparent 13%),
-      linear-gradient(135deg, #5d7a52, #2f4a5c 60%, #7a5a3c);
-  }
-  .shade {
-    position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.35);
+  }
+  .art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
   }
   .ui {
     position: absolute;
@@ -49,6 +45,7 @@
     line-height: 1;
     font-size: clamp(3rem, 10vw, 6rem);
     font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85);
   }
   .btns {
     position: absolute;
@@ -78,8 +75,6 @@
     color: #000;
     border-color: #fff;
   }
-  /* Finished: the shape turns sharp. */
-  .finished .art { filter: none; }
   .info {
     position: absolute;
     left: 0;
@@ -88,6 +83,14 @@
     padding: 0 16px;
     text-align: center;
   }
+  .info .box {
+    display: inline-block;
+    max-width: min(92vw, 640px);
+    padding: 14px 20px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.7);
+    overflow-wrap: anywhere;   /* long names wrap instead of running off a phone screen */
+  }
   .info h2 { margin: 0 0 6px; font-weight: 500; font-size: 1.4rem; }
   .info p { margin: 0 0 4px; opacity: 0.9; }
   .info a { color: #fff; text-underline-offset: 4px; }
@@ -95,8 +98,7 @@
 </head>
 <body>
 <main class="screen" id="screen">
-  <div class="art"></div>
-  <div class="shade"></div>
+  <div class="art"><img id="art" alt="" draggable="false"></div>
   <div class="ui" id="ui">
     <p class="time" id="time">00:10</p>
     <div class="btns">
@@ -117,6 +119,8 @@
   var screenEl = document.getElementById("screen");
   var uiEl = document.getElementById("ui");
   var infoEl = null;           // the painting details; only exists on the page once finished
+  var artEl = document.getElementById("art");
+  var painting = null;         // details of the painting on screen. Kept here, never on the page before 00:00.
 
   var state = "idle";          // idle, running, paused or done
   var remainingMs = TOTAL_MS;  // time left when not running
@@ -180,23 +184,95 @@
     if (stopBell) { stopBell(); stopBell = null; }
   }
 
-  // Finished: sharp shape, Restart session button, placeholder painting details.
+  // Finished: Restart session button and the real painting details.
   function showFinished() {
     screenEl.classList.add("finished");
     mainBtn.hidden = true;
     resetBtn.hidden = true;
     restartBtn.hidden = false;
+    renderInfo();
+  }
+
+  // Puts the painting's name, artist, year and link on the page. Only called at 00:00.
+  function renderInfo() {
+    if (infoEl || !painting || !screenEl.classList.contains("finished")) return;
     infoEl = document.createElement("div");
     infoEl.className = "info";
-    infoEl.innerHTML =
-      "<h2>Painting name</h2>" +
-      "<p>Artist name</p>" +
-      "<p>Year</p>" +
-      '<p><a href="https://www.metmuseum.org/" target="_blank" rel="noopener noreferrer">Read about this painting</a></p>';
+    var box = document.createElement("div");
+    box.className = "box";
+    var name = document.createElement("h2");
+    name.textContent = painting.title;
+    var artist = document.createElement("p");
+    artist.textContent = painting.artist;
+    var year = document.createElement("p");
+    year.textContent = painting.year;
+    var linkP = document.createElement("p");
+    var link = document.createElement("a");
+    link.href = painting.link;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Read about this painting";
+    linkP.appendChild(link);
+    box.appendChild(name);
+    box.appendChild(artist);
+    box.appendChild(year);
+    box.appendChild(linkP);
+    infoEl.appendChild(box);
     uiEl.appendChild(infoEl);
   }
 
-  // Back to the look before starting: blurred shape, details removed.
+  // ---- Getting a random painting from the Met's free API ----
+  var MET = "https://collectionapi.metmuseum.org/public/collection/";
+  var SEARCH = MET + "v1.1/search?q=*&hasImages=true&medium=Paintings";
+
+  function getJSON(url) {
+    return fetch(url).then(function (res) { return res.json(); });
+  }
+
+  // Keeps picking random paintings until one is public domain and has an image.
+  function pickPainting() {
+    return getJSON(SEARCH + "&limit=1").then(function (first) {
+      var total = first.total;
+      function tryOne() {
+        var offset = Math.floor(Math.random() * total);
+        return getJSON(SEARCH + "&limit=1&offset=" + offset).then(function (found) {
+          if (!found.objectIDs || !found.objectIDs.length) return tryOne();
+          return getJSON(MET + "v1/objects/" + found.objectIDs[0]).then(function (o) {
+            var ok = o.isPublicDomain && o.primaryImage && o.objectURL &&
+                     String(o.classification || "").indexOf("Painting") !== -1;
+            if (!ok) return tryOne();
+            // Image and details come from this one record, so they always match.
+            return {
+              image: o.primaryImage,
+              title: o.title,
+              artist: o.artistDisplayName || "Unknown",
+              year: o.objectDate || "Unknown",
+              link: o.objectURL
+            };
+          });
+        });
+      }
+      return tryOne();
+    });
+  }
+
+  // Loads a new painting. The picture and its details are swapped in together, once the picture is ready.
+  var loadCount = 0;
+  function loadPainting() {
+    var mine = ++loadCount;
+    pickPainting().then(function (p) {
+      var img = new Image();
+      img.onload = function () {
+        if (mine !== loadCount) return;
+        artEl.src = p.image;
+        painting = p;
+        renderInfo();
+      };
+      img.src = p.image;
+    });
+  }
+
+  // Back to the look before starting: details removed.
   function showBeforeStart() {
     screenEl.classList.remove("finished");
     if (infoEl) { infoEl.remove(); infoEl = null; }
@@ -266,10 +342,13 @@
     remainingMs = TOTAL_MS;
     cancelBell();   // stops the bell if it is still ringing
     showBeforeStart();
+    loadPainting();   // a new painting with its own details
   });
 
   // Refresh straight away when you come back to this tab.
   document.addEventListener("visibilitychange", update);
+
+  loadPainting();
 </script>
 </body>
 </html>
