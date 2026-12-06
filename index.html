@@ -108,10 +108,7 @@
 </main>
 <script>
   // TEMPORARY for testing: the timer starts at 10 seconds. Change back to 25 * 60 * 1000 for 25 minutes.
-  // For quick testing only: add ?seconds=10 to the page address to use 10 seconds instead.
   var TOTAL_MS = 10 * 1000;
-  var testSeconds = parseInt(new URLSearchParams(location.search).get("seconds"), 10);
-  if (testSeconds > 0) TOTAL_MS = testSeconds * 1000;
 
   var timeEl = document.getElementById("time");
   var mainBtn = document.getElementById("main-btn");
