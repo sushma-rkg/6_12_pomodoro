@@ -85,12 +85,78 @@
   <div class="art"></div>
   <div class="shade"></div>
   <div class="ui">
-    <p class="time">25:00</p>
+    <p class="time" id="time">25:00</p>
     <div class="btns">
-      <button type="button" class="main">Start</button>
-      <button type="button">Reset</button>
+      <button type="button" class="main" id="main-btn">Start</button>
+      <button type="button" id="reset-btn">Reset</button>
     </div>
   </div>
 </main>
+<script>
+  // The timer always starts at 25 minutes.
+  var TOTAL_MS = 25 * 60 * 1000;
+
+  var timeEl = document.getElementById("time");
+  var mainBtn = document.getElementById("main-btn");
+  var resetBtn = document.getElementById("reset-btn");
+
+  var state = "idle";          // idle, running, paused or done
+  var remainingMs = TOTAL_MS;  // time left when not running
+  var endAt = 0;               // exact moment the timer will reach zero (while running)
+  var ticker = null;
+
+  function show(ms) {
+    var secs = Math.ceil(ms / 1000);
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    timeEl.textContent = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  // Work out the time left from the clock, not by counting ticks.
+  // This stays correct even if the browser slows the page down in a background tab.
+  function update() {
+    if (state !== "running") return;
+    var left = endAt - performance.now();
+    if (left <= 0) {
+      clearInterval(ticker);
+      ticker = null;
+      state = "done";
+      remainingMs = 0;
+      show(0);
+      return;
+    }
+    show(left);
+  }
+
+  mainBtn.addEventListener("click", function () {
+    if (state === "idle" || state === "paused") {
+      endAt = performance.now() + remainingMs;
+      state = "running";
+      mainBtn.textContent = "Pause";
+      update();
+      ticker = setInterval(update, 250);
+    } else if (state === "running") {
+      remainingMs = Math.max(0, endAt - performance.now());
+      clearInterval(ticker);
+      ticker = null;
+      state = "paused";
+      mainBtn.textContent = "Resume";
+      show(remainingMs);
+    }
+    // At 00:00 nothing happens.
+  });
+
+  resetBtn.addEventListener("click", function () {
+    clearInterval(ticker);
+    ticker = null;
+    state = "idle";
+    remainingMs = TOTAL_MS;
+    mainBtn.textContent = "Start";
+    show(TOTAL_MS);
+  });
+
+  // Refresh straight away when you come back to this tab.
+  document.addEventListener("visibilitychange", update);
+</script>
 </body>
 </html>
